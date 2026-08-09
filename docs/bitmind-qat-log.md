@@ -35,7 +35,12 @@
 
 ## 未闭环项（下回接续）
 - [x] QAT 1000 步训练闭环 — 已完成（loss 收敛 + 三元导出 + 推理对齐）
-- [ ] 可选：用真实 SRT→JSON 数据替换玩具语料，验证受限输出任务可用度
+- **真实数据训练已启动 (2026-08-09)**：train_bit_realdata.py
+  - 数据：kb 下 1178 篇真实中文字幕 .md（技术老周/紫竹等），任务「字幕→结构化JSON」
+  - 配置：dim=512, layers=4, vocab=6400, max_len=400, bsz=8, lr=5e-4, 目标 3000 步
+  - 验证点：训练后 generate 产出合法 JSON (title+points) 的比例 → 受限输出任务可用度
+  - tokenizer 实测可正确编码中文（vocab=6400 含中文 subword）
+  - <TBD: 等待训练完出 eval_json_quality 结果>
 - [ ] 可选：路径 B 评估（改 llama.cpp bitnet.cpp 适配 MiniMind 层数/维度参数化）——红利验证阶段再做
 - [ ] 可选：接 V2 的 GBNF 约束采样，验证 SRT→JSON 受限输出任务 100% 可用
 - [ ] 可选：权重量化误差指标（|w - ternary(w)|）随训练下降曲线，作为 QAT 有效性硬证据
