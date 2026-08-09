@@ -131,3 +131,34 @@ eval_ckpt.py              # 独立 eval（修正 JSON 解析）
 docs/bitmind-qat-log.md   # 训练日志与状态
 docs/bitmind-reflection.md # 协同反思 + 排除链诊断详细记录
 ```
+
+## 八、MiniMind 替代选型对比（2026-08-09 社区调研，实拉 GitHub）
+
+> 问题：有没有比 MiniMind 更适合做三元量化 DIY 的从零训练小 LLM 基座？
+> 结论：**MiniMind 仍是最佳基座**，无同级更优替代。分三档：
+
+### 一、直接同级替代（纯 PyTorch 标准 Linear，改 BitLinear 成本同级）
+| 项目 | ★ | 说明 | 改三元化可行性 |
+|---|---|---|---|
+| **nanoGPT** (karpathy) | ~40k | 经典从零 GPT，纯标准 Transformer | 同级易改，但缺 SFT/DPO pipeline，需自补 |
+| **minimind-v** (同作者) | 8.4k | 视觉 VLM 版，架构一致 | BitLinear 直接套用 |
+| **minimind-o** (同作者) | 2.3k | 全模态 Omni 版 | 同上 |
+| baseGPT / SeedGPT / mini_llm | 1~2 | 个人从零 GPT，结构标准 | 可改但星标低、社区验证少，不如 MiniMind 稳 |
+
+### 二、BitNet 官方训练实现（非「替代 MiniMind」，是三元化源头）
+| 项目 | ★ | 说明 |
+|---|---|---|
+| **microsoft/BitNet** | 39.9k | 官方 1-bit 推理框架，**只含推理/转换，不含从零训练**；训练参考原论文 BitLinear（本仓库 model/bitlinear.py 即等价自写） |
+| kyegomez/BitNet | 1.9k | pytorch 复现论文含训练，但年久失修、非教学级 |
+| Beomi/BitNet-Transformers | 316 | HF Transformers 版，基于 Llama 架构；若想换 Llama 架构可借鉴 |
+
+### 三、端侧 BitNet 推理（非训练替代，是落地替代）
+| 项目 | ★ | 说明 |
+|---|---|---|
+| exo-explore/mlx-bitnet | 297 | Apple Silicon MLX 1.58-bit 推理（路径 B 走 MLX 可参考） |
+| cpldcpu/BitNetMCU | 335 | 单片机跑 BitNet，极端端侧 |
+
+### 选型结论
+- **MiniMind 是三元量化 DIY 教学最优基座**：54k★ + 完整预训练/SFT/DPO pipeline + 纯标准 Linear + 中文社区极旺（一堆逐行解读 repo）。
+- 换架构场景：nanoGPT 同级易改但缺 pipeline；BitNet 官方只给推理不给训练；Llama 架构用 Beomi/BitNet-Transformers。
+- **无需换基座**——本仓库验证的 BitLinear 改造可直接迁移到 minimind-v / minimind-o 等同源架构。
