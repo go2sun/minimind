@@ -16,7 +16,12 @@
 ### BitMind（go2sun/minimind fork，分支 feat/ternary-bitlinear）
 - 仓库：/Users/nusun/Documents/Project/bitmind/minimind
 - 改造已 commit（c736cc3，go2sun）：bitlinear.py + model.py 7 处替换
-- 当前未闭环：QAT 1000 步训练结果待出（<TBD notify 后补 loss 收敛数据 + 训练/推理一致性>）
+- **已闭环 (2026-08-09 实跑确证)**：QAT 1000 步跑通
+  - loss: 3.16 → 2.91（step 900 最低 2.88，玩具随机数据，收敛正常）
+  - 三元占比: neg/zero/pos ≈ 0.33/0.34/0.33（QAT 稀疏化稳定，零占比 31%→35% 上升）
+  - 导出 bitmind_qat_ternary.pth（25MB，纯 {-1,0,+1} 三元权重，embedding/lm_head FP16）
+  - **推理内核修复**：初版 _forward_quant 尺度错位（acc/(scale_x·gamma) 应为 acc·gamma/scale_x），导致训练/推理偏差 9.63；修复后对齐 diff<0.03（量化存储 round 误差，可接受）
+  - 验证：BitLinear=28，前向/反向(STE)/导出三元/定点 generate 全部通过
 - 落地路径评估（深度研究结论）：
   - 路径 A（纯 PyTorch QAT + PyTorch 推理内核）：最稳，今天就能跑，已动手
   - 路径 B（改 llama.cpp bitnet.cpp 适配 MiniMind 架构）：红利最大但 C++ 工作量大，bitnet.cpp 写死 26 层 3B 需参数化
@@ -29,10 +34,11 @@
 4. 小模型（26M 级）三元化红利主要是权重大小省 ~4x + 低功耗，非 CPU 速度（纠正用户分析的「加速」误导）
 
 ## 未闭环项（下回接续）
-- [ ] QAT 训练结果出来后，验证：① loss 收敛 ② 训练路 vs 推理路定点内核输出一致 ③ 三元占比健康
-- [ ] 若闭环 ok：commit train_bit_qat.py + 写 README 改造说明
+- [x] QAT 1000 步训练闭环 — 已完成（loss 收敛 + 三元导出 + 推理对齐）
+- [ ] 可选：用真实 SRT→JSON 数据替换玩具语料，验证受限输出任务可用度
 - [ ] 可选：路径 B 评估（改 llama.cpp bitnet.cpp 适配 MiniMind 层数/维度参数化）——红利验证阶段再做
 - [ ] 可选：接 V2 的 GBNF 约束采样，验证 SRT→JSON 受限输出任务 100% 可用
+- [ ] 可选：权重量化误差指标（|w - ternary(w)|）随训练下降曲线，作为 QAT 有效性硬证据
 
 ## 经验提炼（可复用智慧）
 - **查证优先**：用户贴的分析「落地部署映射到 bitnet.cpp」轻描淡写，实际 llama.cpp 主线 bitnet.cpp 写死 26 层 3B，非通用。凡「X 能接 Y」类断言，必须实拉代码确认接口/约束，不脑补。
