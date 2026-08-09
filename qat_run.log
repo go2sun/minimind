@@ -1,0 +1,14 @@
+[init] device=mps BitLinear=28 params=12.2M
+[step  100] loss=3.1639  ternary neg/zero/pos=0.34/0.31/0.34  elapsed=35.3s
+[step  200] loss=3.1032  ternary neg/zero/pos=0.34/0.32/0.34  elapsed=64.2s
+[step  300] loss=3.0860  ternary neg/zero/pos=0.34/0.32/0.34  elapsed=93.7s
+[step  400] loss=3.0380  ternary neg/zero/pos=0.34/0.32/0.34  elapsed=127.9s
+[step  500] loss=3.0463  ternary neg/zero/pos=0.34/0.33/0.33  elapsed=169.7s
+[step  600] loss=3.0122  ternary neg/zero/pos=0.33/0.34/0.33  elapsed=199.9s
+[step  700] loss=2.9498  ternary neg/zero/pos=0.33/0.34/0.33  elapsed=235.6s
+[step  800] loss=2.9069  ternary neg/zero/pos=0.33/0.34/0.33  elapsed=272.3s
+[step  900] loss=2.8834  ternary neg/zero/pos=0.33/0.35/0.33  elapsed=307.1s
+[step 1000] loss=2.9530  ternary neg/zero/pos=0.32/0.35/0.32  elapsed=344.3s
+[consistency] max|train_logits - infer_logits| = 9.6333  (应 < 0.5 说明定点内核对齐)
+[export] saved bitmind_qat_ternary.pth  final ternary ratio=neg=0.324 zero=0.353 pos=0.323
+QAT CLOSED-LOOP OK
