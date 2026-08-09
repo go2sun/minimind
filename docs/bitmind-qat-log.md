@@ -40,6 +40,37 @@
 - [ ] 可选：接 V2 的 GBNF 约束采样，验证 SRT→JSON 受限输出任务 100% 可用
 - [ ] 可选：权重量化误差指标（|w - ternary(w)|）随训练下降曲线，作为 QAT 有效性硬证据
 
+## B 侦察结论（2026-08-09 晚，时间盒 30-60min 只读侦察，已退出）
+
+按设定边界（不无限投入）做侦察，退出条件：发现 broken 且无活跃修复 → 诚实收工。
+
+### 侦察事实（实拉 API / curl 确认，非脑补）
+1. **`microsoft/bitnet.cpp` 已 404 消失**，项目迁移/重命名为 **`microsoft/BitNet`**（最后活跃 2026-07-27，仍 alive 未归档）。
+2. **BitNet 推理后端已转向 llama.cpp 集成**：commit `2026-07-16 Enable LLAMA_BUILD_COMMON/LLAMA_BUILD_SERVER`、`Add BitNet Embeddings I2_S conversion guide`。即路线变成"把 I2_S 做进 llama.cpp 构建"，非独立 broken 的 bitnet.cpp。
+3. **但 I2_S 在 llama.cpp 上 8 月初仍有密集 open bug（正确性/崩溃类）**：
+   - #601 `i2_s SIGSEGVs at n_ubatch >= 32`（BLAS 反量化 stride 错）
+   - #600 `bitnet-b1.58-2B-4T produces garbage output on ARM64/NEON`
+   - #598 `I2_S produces incorrect output on aarch64`
+   - #602/#588 `FFN uses SiLU instead of relu2 - wrong logits`（与 8-09 踩的"bitnet-b1.58-2B-4T 输出垃圾"同源——架构/激活不匹配，非单纯编译）
+4. **MiniMind 权重格式不兼容**：上述 bug 针对微软官方 `bitnet-b1.58-2B-4T`（relu2 FFN、特定 packing layout）。本 fork 训出的 MiniMind 三元权重（SwiGLU/标准架构）需自建导出层 packing 成 llama.cpp 可读的 I2_S GGUF，工作量独立于"修上游 broken"。
+
+### 对照退出条件
+- 上游"自 8/9 以来有无修复" → 仓库消失+迁移，I2_S 仍 open bug 密集，谈不上已修复。
+- "他人 issue 提量化类型不兼容" → 大量（#601/#600/#598/#602），均 I2_S 在 llama.cpp 兼容性/正确性 bug。
+- "有无替代工具链" → llama.cpp 主仓走 I2_S，但**仍 broken（8月初 bug 密集）**，且不支持 MiniMind 架构权重格式。
+
+### 诚实结论
+**推理端（B）在当前技术状态是无底洞风险，按边界退出**：
+- 训练端已坐实可用（loss 收敛 + 定点内核一致性 0.000188 + 权重严格 {-1,0,+1}）
+- 推理端受限于外部工具链：上游 broken（SIGSEGV/garbage）+ MiniMind 架构不兼容需自建导出层
+- **这不是失败，是把真实技术边界搞清楚了**——"端侧加速"在 2026-08-09 时间点是不可达目标
+- 训练出的三元权重 + PyTorch 推理内核（`_forward_quant`，已验证对齐）可立即用于项目内推理（体积省 ~4x），但拿不到 CPU 加法加速红利（需等 llama.cpp I2_S 稳定 + 写 MiniMind 导出层）
+
+### 如需重启 B 的触发条件（写死，不当前投入）
+- llama.cpp 主仓 I2_S 相关 issue（#601/#600/#598）被 close + release notes 声明 aarch64/ARM64 correct
+- 或有人发布 MiniMind→I2_S GGUF 转换脚本（社区或自写）
+- 届时再评估"自建导出层 + 接稳定 llama.cpp"的投入比
+
 ## 经验提炼（可复用智慧）
 - **查证优先**：用户贴的分析「落地部署映射到 bitnet.cpp」轻描淡写，实际 llama.cpp 主线 bitnet.cpp 写死 26 层 3B，非通用。凡「X 能接 Y」类断言，必须实拉代码确认接口/约束，不脑补。
 - **小模型三元化价值校准**：BitNet 1.58-bit 的 CPU 加速来自 INT8 加法替代 FP 乘法，对小模型（<100M）收益微乎其微；真价值是权重体积/显存省 ~4x + 确定性/低功耗。别被「1.58-bit 起飞」误导。
