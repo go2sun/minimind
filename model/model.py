@@ -4,6 +4,7 @@ import inspect
 import time
 
 from .LMConfig import LMConfig
+from .bitlinear import BitLinear  # 三元量化 (1.58-bit) 线性层 — BitMind 改造
 from typing import Any, Optional, Tuple
 import numpy as np
 import torch
@@ -11,6 +12,7 @@ import torch.nn.functional as F
 from torch import nn
 from transformers import PreTrainedModel
 from transformers.modeling_outputs import CausalLMOutputWithPast
+from .bitlinear import BitLinear  # 三元量化 Linear (BitNet b1.58, STE)
 
 
 class RMSNorm(torch.nn.Module):
@@ -72,10 +74,10 @@ class Attention(nn.Module):
         self.n_local_kv_heads = self.n_kv_heads
         self.n_rep = self.n_local_heads // self.n_local_kv_heads
         self.head_dim = args.dim // args.n_heads
-        self.wq = nn.Linear(args.dim, args.n_heads * self.head_dim, bias=False)
-        self.wk = nn.Linear(args.dim, self.n_kv_heads * self.head_dim, bias=False)
-        self.wv = nn.Linear(args.dim, self.n_kv_heads * self.head_dim, bias=False)
-        self.wo = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=False)
+        self.wq = BitLinear(args.dim, args.n_heads * self.head_dim, bias=False)
+        self.wk = BitLinear(args.dim, self.n_kv_heads * self.head_dim, bias=False)
+        self.wv = BitLinear(args.dim, self.n_kv_heads * self.head_dim, bias=False)
+        self.wo = BitLinear(args.n_heads * self.head_dim, args.dim, bias=False)
         self.k_cache, self.v_cache = None, None
         self.attn_dropout = nn.Dropout(args.dropout)
         self.resid_dropout = nn.Dropout(args.dropout)
@@ -137,9 +139,9 @@ class FeedForward(nn.Module):
             hidden_dim = 4 * dim
             hidden_dim = int(2 * hidden_dim / 3)
             hidden_dim = multiple_of * ((hidden_dim + multiple_of - 1) // multiple_of)
-        self.w1 = nn.Linear(dim, hidden_dim, bias=False)
-        self.w2 = nn.Linear(hidden_dim, dim, bias=False)
-        self.w3 = nn.Linear(dim, hidden_dim, bias=False)
+        self.w1 = BitLinear(dim, hidden_dim, bias=False)
+        self.w2 = BitLinear(hidden_dim, dim, bias=False)
+        self.w3 = BitLinear(dim, hidden_dim, bias=False)
         self.dropout = nn.Dropout(dropout)
 
     def forward(self, x):
