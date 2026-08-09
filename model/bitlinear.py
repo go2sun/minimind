@@ -77,12 +77,11 @@ class BitLinear(nn.Linear):
         x_q = x_q.to(torch.int32)
         w_tern_i = w_tern.to(torch.int32)
         # 定点乘加：INT8 * {-1,0,1} = 整数累加
+        # 注意与训练路对齐：训练路 y = (x_q/scale_x) · (t*gamma) = (x_q·t)·gamma/scale_x
+        # 故推理路应 out = acc · gamma / scale_x （acc = x_q·t），不是 acc/(scale_x·gamma)
         acc = torch.matmul(x_q, w_tern_i.t())  # [*, out]
-        # 还原尺度：除以 (scale_x * gamma_weight)
         gamma_w = torch.mean(torch.abs(self.weight)) + 1e-8
-        # scale_x: [*,1] -> 广播到 out 维
-        scale_out = scale_x * gamma_w
-        out = acc.to(x.dtype) / scale_out
+        out = acc.to(x.dtype) * gamma_w / scale_x  # [*, out]，与训练路数学等价
         if self.bias is not None:
             out = out + self.bias
         return out
