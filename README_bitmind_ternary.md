@@ -39,6 +39,39 @@
 3. **精度？** FP 版 loss 0.14 / 0.017（完美拟合）仍 0/8 → 排除
 4. **SFT 格式 / 框架？** ✅ 定位：prompt 无输出钩子 + MiniMind `generate()` 在 prompt 末尾续写时第一步即输出 EOS（token 2）→ 空生成
 
+## 四-B、MiniMind 已知问题（独立于三元化，任何受限输出任务都会踩）
+
+> 本次第④层排除链发现的坑，比「三元化可行」本身更值钱——因为它与权重无关，
+> MiniMind 做**任何**受限输出（JSON / 结构化 / 带格式续写）都会遇到。
+
+### 现象（实测）
+- prompt 末尾加 `{` 钩子后，FP 版（loss 0.017 完美拟合）generate 第一步即输出 EOS（token id=2）
+- `generate()` 返回张量维度为 0（第一步就 `if idx_next==eos: break`）
+- 表现：模型「学会」了 (prompt, json) 联合分布（训练 loss 极低），但生成时从 prompt 末尾续写，
+  **第一个 next-token 的贪心峰值直接是 EOS**，不进入 JSON 模式
+
+### 怀疑根因（未 100% 证实，待验证）
+1. **SFT 数据边界信号不足**：训练样本 `prompt + "\n{" + json_body + eos` 中，
+   `{` 与 json_body 之间的 tokenizer 边界 + prompt 末尾缺乏显式「开始输出」信号，
+   导致模型在 `{` 位置学到的 next-token 分布峰值偏向 EOS 而非 `"title"`
+2. **generate() 停止逻辑对首 token 敏感**：贪心（temperature=0, top_k=1）下，
+   若 `{` 之后 next-token 概率最高的是 EOS，立即 break，无容错
+
+### 验证方法（下次直接做，不用重走四层排除）
+- 打印 `generate()` 第一步的 `logits.topk(5)` 看 EOS 是否真居首
+- 试不同 prompt 结尾 pattern（`\n{` vs `\n输出：` vs `\n答案：`）看哪个能让模型进入 JSON 模式
+- 对比 MiniMind 官方 SFT 数据的 prompt 格式（其 tokenizer 是否有特殊 `<|im_start|>` 类边界符）
+
+###  workaround（临时）
+- prompt 末尾加更强引导（如 `\n请严格按 JSON 格式回复：` 让模型明确「该输出了」）
+- 或改 `generate()` 的 eos 判断：首 token 若为 eos 但 prompt 已含 `{`，强制续写
+- 或接 llama.cpp GBNF grammar 约束（grammar 强制 JSON 结构，绕过模型自发 EOS）
+
+### 重要结论
+**此坑与 BitLinear / 三元化完全无关**（FP 基线一模一样失败）。任何在 MiniMind 上做受限输出的项目，
+先把这条钉进 SFT 数据设计 + generate 逻辑，否则会重复本次四层排除链才定位到。
+
+
 **结论**：受限输出失败是 SFT 数据设计（prompt 与输出边界信号）+ MiniMind generate 停止逻辑问题，
 与权重是否三元**完全正交**。要让小模型做受限输出，是独立 SFT 工程课题。
 
